@@ -4,6 +4,27 @@
 #include <Servo.h>                              // Lets us move servos
 #include <math.h>                               // Math functions, like atan2 and sqrt
 
+/* PIN MAP (Arduino Nano)
+ *
+ * Servos / motor:
+ *   D3  - Rudder servo
+ *   D4  - Left aileron servo
+ *   D5  - Right aileron servo
+ *   D6  - Elevator servo
+ *   D7  - Throttle (motor ESC signal)
+ *
+ * nRF24L01 radio (SPI):
+ *   D9  - CE
+ *   D10 - CSN
+ *   D11 - MOSI
+ *   D12 - MISO
+ *   D13 - SCK
+ *
+ * MPU6050 (I2C):
+ *   A4  - SDA
+ *   A5  - SCL
+ */
+
 /* For this program, we'll be taking combining the gyroscope code as well as the accelerometer
  * code. The gyroscope is fairly accurate, but in the long run, it will drift. So we will apply
  * a complementary filter. We will trust the gyro 96% and the accelerometer 4%. Basically, the
@@ -43,6 +64,7 @@ int c = 0; // Sample counter for calculate_IMU_error()
 // Set up a fail safe, if we've failed to read the MPU a certain amount of times, we turn off the plane
 bool Gyro_OK = true;                            // true means the last gyro read worked
 bool Accel_OK = true;                           // true means the last accelerometer read worked
+bool Gyro_test = true;
 int failedReads = 0;                            // How many reads have failed in a row (a good read resets it)
 
 
@@ -232,6 +254,7 @@ void setup(){                                   // setup() runs once when the Ar
     rudder.write(90);                           // Center the rudder
 
 
+    
     // Check if the radio "turns on", if it doesn't, print an error message
     if(radio.begin() == false){                 // radio.begin() returns false if it can't find the radio
         Serial.println("The radio could not be detected, please check your wiring and power.");  // Tell us what went wrong
@@ -315,6 +338,9 @@ void loop(){                                    // loop() runs over and over for
 
         elevator.write(response);               // Move the elevator
 
+        Serial.print(" Pitch Error: ");
+        Serial.print(error);
+
         prevError = error;                      // Save the error for next time
         prevDeriv_gain = deriv_gain;            // Save the D term for next time
     }
@@ -342,6 +368,9 @@ void loop(){                                    // loop() runs over and over for
 
         left_aileron.write(response);           // Move the left aileron
         right_aileron.write(180 - response);    // The right one goes the opposite way
+
+        Serial.print(" Roll Error: ");
+        Serial.println(error);
 
         prevError = error;                      // Save the error for next time
         prevDeriv_gain = deriv_gain;            // Save the D term for next time
@@ -515,6 +544,19 @@ void readRadio(){
 
         lastPacketTime = radioTime;             // Remember when we last heard from the controller
     }
+
+    /*  if(millis() - lastPrintTime >= PRINT_PERIOD_MS){  // Has it been 20 ms since the last print
+        lastPrintTime = millis();               // Remember when we printed
+
+        Serial.print("Target Pitch ");
+        Serial.print(pkt.target_pitch);
+        Serial.print(" Target roll: ");
+        Serial.print(pkt.target_roll);
+        Serial.print(" Target Throttle: ");
+        Serial.println(pkt.target_throttle);
+    }
+    */
+
 }
 
 // Sends the throttle to the ESC, unless one of the fail safes kicks in
@@ -581,20 +623,33 @@ void readIMU(){
         prevGyroY = gyroY;                      // Same for Y
         prevGyroZ = gyroZ;                      // Same for Z
     }
+    
+    
+
+    // Gyro-Readings, Uncomment this section out when needed.
+    /*
 
 
     // Only print every so often, printing every loop would slow everything down
     if(millis() - lastPrintTime >= PRINT_PERIOD_MS){  // Has it been 20 ms since the last print
-        lastPrintTime = millis();               // Remember when we printed
+    lastPrintTime = millis();               // Remember when we printed
 
         Serial.print("Roll: ");                 // print() writes text to the Serial Monitor
         Serial.print(roll);                     // Then the number
         Serial.print("   |Pitch: ");
         Serial.print(pitch);
         Serial.print("   |Yaw: ");
-        Serial.println(yaw);                    // println() also starts a new line
-        /*Serial.print("dt: ");
-         *Serial.println(dt*1000000); use this to check for the sampling period
-         */
+        Serial.println(yaw);                    // println() also starts a new line 
+        
+        Serial.print("dt: ");
+         Serial.println(dt*1000000); use this to check for the sampling period
+         
+
+                 
     }
+
+    */
+
+    
+    
 }

@@ -1,47 +1,16 @@
 #include <Arduino.h>
 #include <RF24.h>
-#include <Servo.h>
 
-
-//Setting up servo pins
-
-const int rudder_pin = 3;
-const int left_aileron_pin = 4;
-const int right_aileron_pin = 5;
-const int elevator_pin = 6;
 
 RF24 radio(9, 10); // Pins 9 and 10, connected to CE and CSN, respectively
 const byte address[6] = "00001"; // Here we use a 6 byte bit, but we are only sending the first 5 bytes
                                  // When we use "00001", a string in C always has a hidden end marker (a null byte)
                                  // Alternatively, we could write:    const byte address[5] = {0,0,0,0,1};
 
-//Setting up servo names
-
-Servo left_aileron;
-Servo right_aileron;
-Servo elevator;
-Servo rudder;
-
-
 
 void setup(){
 
     Serial.begin(115200);
-
-    // Attach the names to their corresponding Servo pins
-    left_aileron.attach(left_aileron_pin);
-    right_aileron.attach(right_aileron_pin);
-    elevator.attach(elevator_pin);
-    rudder.attach(rudder_pin);
-
-
-    // Set all the Servos to 90 degrees, they need to be at 90 degrees when we install
-    // them onto the plane
-    // write(angle): moves the servo to that angle in degrees
-    left_aileron.write(90);
-    right_aileron.write(90);
-    elevator.write(90);
-    rudder.write(90);
 
 
     // Check if the radio "turns on", if it doesn't, print an error message
@@ -65,19 +34,20 @@ void setup(){
 }
 
 
-// Waits for an angle from the transmitter, prints it, and moves the rudder to it
+// Waits for an angle from the transmitter and prints it
 void loop(){
-    int angle;
 
-    // radio.available(): true if a packet is waiting to be read
-    if(radio.available()){
-        // radio.read(where, size): copies the packet into angle, sizeof(angle) is its size in bytes
-        radio.read(&angle, sizeof(angle));
-        Serial.print("Received: ");
-        Serial.println(angle);
+  int angle;
 
-        rudder.write(angle);
-    }
+  if(radio.available()){
 
-    delay(1000); // Check once a second
+    radio.read(&angle, sizeof(angle));
+    Serial.print("Received: ");
+    Serial.println(angle);
+
+  }
+
+
+  delay(1000);
+
 }

@@ -95,8 +95,10 @@ void loop(){
     autoflying();
 
 
-    if(pkt.throttle >= 1010 && is_startup == true){
+    if(pkt.throttle >= 1050 && is_startup == true){
 
+        Serial.print("Please Set your potentiometer to zero: ");
+        Serial.println(pkt.throttle);
         return;
 
     }
