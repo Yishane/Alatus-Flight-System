@@ -38,7 +38,8 @@ const float ACCELEROMETER_SENSITIVITY = 4096; // LSB per g (section 4.17 on the 
 const float GYRO_SENSITIVITY = 16.4;          // LSB per degree/second at +/- 2000 degrees/second (datasheet register 27)
 const unsigned long RADIO_TIMEOUT = 500000;   // If we don't receive input from the radio for 0.5 s, we turn off the throttle
 const int MAX_FAILED_READS = 20;              // If we fail to read the IMU 20 times, we turn the throttle off for safety
-const float base_angle = 90;                  // Add this to every response to get a proper servo angle
+const float base_angle = 85;                  // Add this to every response to get a proper servo angle, when you turn on the board, all the servos will hold at this angle
+                                              // if there is no error.
 
 // SAMPLE_PERIOD_US is the amount of time (in us) between each sample, initially set it to
 // 1000, but then update it depending on what dt prints when you run it.
@@ -64,7 +65,6 @@ int c = 0; // Sample counter for calculate_IMU_error()
 // Set up a fail safe, if we've failed to read the MPU a certain amount of times, we turn off the plane
 bool Gyro_OK = true;                            // true means the last gyro read worked
 bool Accel_OK = true;                           // true means the last accelerometer read worked
-bool Gyro_test = true;
 int failedReads = 0;                            // How many reads have failed in a row (a good read resets it)
 
 
@@ -110,9 +110,9 @@ namespace PID_roll{
 
     float response;             // this is the PID's response to the error
 
-    const float Kp = 0.5;                       // How hard we react to the error right now
-    const float Ki = 0.1;                       // How hard we react to error that's been building up over time
-    const float Kd = 0.5;                       // How hard we react to how fast the error is changing
+    const float Kp = 0.25;                       // How hard we react to the error right now
+    const float Ki = 0;                       // How hard we react to error that's been building up over time
+    const float Kd = 0.2;                       // How hard we react to how fast the error is changing
 }
 
 //PID Variables for pitch
@@ -127,9 +127,9 @@ namespace PID_pitch{
 
     float response;             // this is the PID's response to the error
 
-    const float Kp = 0.5;                       // How hard we react to the error right now
-    const float Ki = 0.1;                       // How hard we react to error that's been building up over time
-    const float Kd = 0.5;                       // How hard we react to how fast the error is changing
+    const float Kp = 0.25;                      // How hard we react to the error right now
+    const float Ki = 0;                       // How hard we react to error that's been building up over time
+    const float Kd = 0.2;                       // How hard we react to how fast the error is changing
 }
 
 // Yaw Damper Kd Value
@@ -245,15 +245,6 @@ void setup(){                                   // setup() runs once when the Ar
     throttle.attach(throttle_pin);              // Motor ESC
 
 
-    // Set all the Servos to 90 degrees, they need to be at 90 degrees when we install
-    // them onto the plane
-    // write(angle): moves the servo to that angle in degrees
-    left_aileron.write(90);                     // Center the left aileron
-    right_aileron.write(90);                    // Center the right aileron
-    elevator.write(90);                         // Center the elevator
-    rudder.write(90);                           // Center the rudder
-
-
     
     // Check if the radio "turns on", if it doesn't, print an error message
     if(radio.begin() == false){                 // radio.begin() returns false if it can't find the radio
@@ -287,6 +278,9 @@ void setup(){                                   // setup() runs once when the Ar
 
         prevError = pkt.target_roll - roll;      // Same thing for roll
     }
+
+
+    delay(5000);
 }
 
 void loop(){                                    // loop() runs over and over forever, after setup()
@@ -331,10 +325,12 @@ void loop(){                                    // loop() runs over and over for
         // this ensures that we don't have any servo values that are insane.
         int_gain += Ki * (error) * dt;   // Apply the Riemann sum, we could alternatively use the Trapezoidal rule.
         int_gain = constrain(int_gain,-10,15);  // Cap it between -10 and 15
-        deriv_gain = (0.80 * (prevDeriv_gain) + 0.20 * (Kd * (error - prevError) / dt));  // D: slows the correction down, 80% old value + 20% new so it isn't jumpy
+        deriv_gain = (0.95 * (prevDeriv_gain) + 0.05 * (Kd * (error - prevError) / dt));  // D: slows the correction down, 80% old value + 20% new so it isn't jumpy
 
-        response = base_angle + (prop_gain + int_gain + deriv_gain);  // Add P, I, and D on top of center (90)
-        response = constrain(response, base_angle - 27, base_angle + 17);  // Don't let the elevator move further than -27 and 17, these values are arbitrary
+        response = (prop_gain + int_gain + deriv_gain);  // Add P, I, and D on top of center (90)
+        response = constrain(response, -27, 17);  // Don't let the elevator move further than -27 and 17, these values are arbitrary
+        response = base_angle + response;
+
 
         elevator.write(response);               // Move the elevator
 
@@ -361,12 +357,13 @@ void loop(){                                    // loop() runs over and over for
         // note that these max/min values are arbitrary and you just need to pick realistic values
         int_gain += Ki * (error) * dt;   // Apply the Riemann Summ
         int_gain = constrain(int_gain, -6, 8);  // Cap it between -6 and 8
-        deriv_gain = (0.80 * (prevDeriv_gain) + 0.20 * (Kd * (error - prevError) / dt));  // D: same as pitch
+        deriv_gain = (0.95 * (prevDeriv_gain) + 0.05 * (Kd * (error - prevError) / dt));  // D: same as pitch
 
-        response = base_angle + (prop_gain + int_gain + deriv_gain);   // add the PID terms to the previous servo angle as the response
-        response = constrain(response, base_angle - 14, base_angle + 20);  // Don't let the ailerons rotate past -14 and 20
+        response = (prop_gain + int_gain + deriv_gain);   // add the PID terms to the previous servo angle as the response
+        response = constrain(response, -70, 30);  // Don't let the ailerons rotate past -14 and 20
+        response = base_angle + response;
 
-        left_aileron.write(response);           // Move the left aileron
+        left_aileron.write(response);           // Move the left aileron 
         right_aileron.write(180 - response);    // The right one goes the opposite way
 
         Serial.print(" Roll Error: ");
@@ -545,7 +542,9 @@ void readRadio(){
         lastPacketTime = radioTime;             // Remember when we last heard from the controller
     }
 
-    /*  if(millis() - lastPrintTime >= PRINT_PERIOD_MS){  // Has it been 20 ms since the last print
+    /* 
+    // Once it has been 20ms since the last print, print new values
+    if(millis() - lastPrintTime >= PRINT_PERIOD_MS){  
         lastPrintTime = millis();               // Remember when we printed
 
         Serial.print("Target Pitch ");
