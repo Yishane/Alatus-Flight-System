@@ -1,3 +1,11 @@
+/* Code: This is the program to remotely control the plane, Alatus. The main logic behind this code 
+ * is to convert each joystick position to an attitude to send to the plane, we then package it 
+ * and send it through a radio transmitter, the nRF24L01+PA+LNA. 
+ * Author: Yishane Kao
+ * Date: December 16, 2026
+ */
+
+
 #include <Arduino.h>
 #include <math.h>
 #include <RF24.h>
@@ -39,7 +47,6 @@ const byte address[6] = "00001";     // Set up the address for the nRF, this add
  * we are storing the values of these variables in this EXACT order, so we need to have the exact same order 
  * of variables on the avionics side.
  */
-
 struct Packet{
 
     int16_t roll_angle = 0;
@@ -48,22 +55,34 @@ struct Packet{
 
 };
 
-Packet pkt;
+// Name the packet
+Packet pkt;     
 
-
+// Function Declarations for a detailed explanation of what each function does, please look for the corresponding
+// functions below loop()
 void deadband();
 void autoflying();
 
 
-void setup(){
+/* In the setup we:
+ * - Turn on the Serial Monitor
+ * - Set all the pinModes
+ * - Check if the radio is properly connected
+ * - Set up the Radio
+ * - Start all the timers
+ */
+void setup(){   
 
     Serial.begin(115200);
     Serial.println("System is on");
-
-    pinMode(button_pin, INPUT_PULLUP);
+    
+    // Set up the button as an input, but with pullup we set it to be HIGH, 
+    // this way, HIGH is means the button isn't being pressed and LOW it is
+    pinMode(button_pin, INPUT_PULLUP); 
     pinMode(green_led, OUTPUT);
     pinMode(red_led, OUTPUT);
 
+    // Check to see if the radio turned on
     if(!radio.begin()){
 
         Serial.println("Could not connect to radio, please check wiring and power");    // Print error message
@@ -73,19 +92,34 @@ void setup(){
 
     }
     
+    // Set up a writing pipe to the address, then set the radio to transmittion mode
     radio.openWritingPipe(address);
     radio.stopListening();
-    
+
+    // Radio settings. The data rate and channel MUST match the avionics side or the plane won't hear us.
+    // setPALevel: how strong the transmit signal is, LOW is the weaker setting, which is enough for short range
+    // setDataRate: how fast bits are sent over the air, 2MBPS is the fastest option
+    // setChannel: the radio frequency we use, 0x2F is 47, which is 2.400 GHz + 47 MHz = 2.447 GHz
     radio.setPALevel(RF24_PA_LOW);
     radio.setDataRate(RF24_2MBPS);
     radio.setChannel(0x2F);
 
+    // Start all of the timers
     lastSentTime = micros();
     lastPrintTime = millis();
     led_on_time = millis();
 
 }
 
+/* In the loop we:
+ * - Read the joystick and the potentiometer, and convert them into the attitudes we send
+ * - Apply the deadband, so a joystick near the center counts as centered
+ * - Check the button to turn autofly on or off, and if it's on, replace the joystick values with the autofly values
+ *   and blink the green led
+ * - Make sure the potentiometer starts at zero before we allow anything to be sent
+ * - Send a packet to the plane every 20ms, and print what we sent every 200ms
+ * - Turn on the red led if the plane doesn't reply
+ */
 void loop(){
 
     int unmapped_roll = analogRead(stickX_pin);
@@ -159,7 +193,11 @@ void loop(){
 }
 
 
-// If the joy stick is pretty much in the center, then we "assume" that it's in the center
+/* In deadband we:
+ * - Check if the roll is within 5 of the center, and if so set it to exactly 0
+ * - Do the same for the pitch
+ * This way, if the joystick is pretty much in the center, then we "assume" that it's in the center
+ */
 void deadband(){
 
     if(abs(pkt.roll_angle) <= 5){
@@ -168,7 +206,6 @@ void deadband(){
 
     }
     
-    // Same here.
     if(abs(pkt.pitch_angle) <= 5){
 
         pkt.pitch_angle = 0;    // Setting the pitch angle to 0
@@ -176,6 +213,12 @@ void deadband(){
     }
 }
 
+/* In autoflying we:
+ * - Check if the button was pressed, and if it was a real press (at least 50ms), flip autofly on or off
+ * - If autofly is on, replace the joystick values with the autofly values (the throttle only if it's already above 1010)
+ * - If autofly is on, blink the green led every second
+ * - If autofly is off (and startup is done), keep the green led solid
+ */
 void autoflying(){
 
     // If we press the button, we record the time of the last press, and
