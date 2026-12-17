@@ -4,12 +4,14 @@
 
 const long TRANSMISSION_TIME = 20000;    // Send a packet eveery 20000 us, (20ms), this value is arbitrary
 const long PRINTING_PERIOD_MS = 200;     // Print the values sent every 200 ms
+const long LED_DELAY_MS = 1000;          // Time between blinks when the autofly is on   
 
 const int stickX_pin = A0;         // The pin that the X axis of the joystick is attached to
 const int stickY_pin = A1;         // The pin that the Y axis of the joystick is attached to
 const int pot_pin = A2;            // The pin that the potentiometer is attached to
 const int button_pin = 3;          // This will be the pin for the button that auto orients the plane to fly straight
-
+const int green_led = 4;           // This led will tell us whether or not we are in autofly
+const int red_led = 5;             // This led will light up whenever we have any errors
 
 namespace autofly{
 
@@ -22,8 +24,10 @@ namespace autofly{
 // Variables to keep track of time, and to check how long it takes to send each packet, using us, but converting to ms
 unsigned long presentTime, lastSentTime;    
 unsigned long lastPrintTime, startOfPress;    
+unsigned long led_on_time;
 bool is_startup = true;
 bool button_state = HIGH;
+bool led_state = LOW;
 bool is_autofly = false;
 
 RF24 radio(9, 10);
@@ -57,6 +61,8 @@ void setup(){
     Serial.println("System is on");
 
     pinMode(button_pin, INPUT_PULLUP);
+    pinMode(green_led, OUTPUT);
+    pinMode(red_led, OUTPUT);
 
     if(!radio.begin()){
 
@@ -76,6 +82,7 @@ void setup(){
 
     lastSentTime = micros();
     lastPrintTime = millis();
+    led_on_time = millis();
 
 }
 
@@ -90,7 +97,7 @@ void loop(){
     pkt.roll_angle = map(unmapped_roll, 0, 1023, -90, 90);
     pkt.throttle = map(unmapped_throttle, 0, 1023, 1000, 2000);
 
-    // If the joy stick is pretty much in the center, then we "assume" that it's in the center
+    // If the joy stick is near the center, then we "assume" that it's in the center
     deadband();
     autoflying();
 
@@ -99,6 +106,8 @@ void loop(){
 
         Serial.print("Please Set your potentiometer to zero: ");
         Serial.println(pkt.throttle);
+        digitalWrite(red_led, HIGH);
+        digitalWrite(green_led, LOW);
         return;
 
     }
@@ -106,13 +115,16 @@ void loop(){
     else{
 
 
-        is_startup = false;
+        is_startup = false; 
+        
 
 
         presentTime = micros();
 
         // wait 20ms before sending a packet
         if(presentTime - lastSentTime >= TRANSMISSION_TIME){
+
+            digitalWrite(red_led, LOW);
 
             if(radio.write(&pkt, sizeof(pkt))){
 
@@ -134,6 +146,8 @@ void loop(){
             else{
 
                 Serial.println("Receiver did not reply");
+                digitalWrite(red_led, HIGH);
+                digitalWrite(green_led, LOW);
 
             }
 
@@ -215,6 +229,28 @@ void autoflying(){
 
         }
 
+        if(millis() - led_on_time >= LED_DELAY_MS){
+            
+            if(led_state == LOW){
+                led_state = HIGH;
+                digitalWrite(green_led, led_state);
+            }
+
+            else if(led_state == HIGH){
+                led_state = LOW;
+                digitalWrite(green_led, led_state);
+            }
+
+            led_on_time = millis();
+
+        }
+
+
+    }
+
+    else if(!is_autofly && is_startup == false){
+
+        digitalWrite(green_led, HIGH);
     }
 
 }
